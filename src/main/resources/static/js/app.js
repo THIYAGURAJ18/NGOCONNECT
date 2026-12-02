@@ -7,6 +7,7 @@
 const state = {
   user: null,
   currentView: 'home',
+  pendingModal: null,
   disasters: [],
   donations: [],
   requirements: [],
@@ -85,7 +86,7 @@ async function clickHome() {
   if (state.user) {
     try {
       await api('/api/auth/logout', { method: 'POST' });
-    } catch {}
+    } catch { }
     state.user = null;
     updateNav();
     showToast('Logged out of profile. Showing Care Center community needs.', 'info');
@@ -98,7 +99,7 @@ function navigateTo(viewId) {
   if (viewId === 'home' && state.user) {
     try {
       api('/api/auth/logout', { method: 'POST' });
-    } catch {}
+    } catch { }
     state.user = null;
     updateNav();
     showToast('Logged out of profile. Showing Care Center community needs.', 'info');
@@ -115,24 +116,44 @@ function navigateTo(viewId) {
   }
 
   state.currentView = viewId;
-  document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
-  const target = document.getElementById(`view-${viewId}`);
-  if (target) {
-    target.classList.remove('hidden');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
 
-  // Update active nav links
-  document.querySelectorAll('.navbar-nav a, .mobile-menu a').forEach(a => {
-    if (a.getAttribute('data-view') === viewId) {
-      a.classList.add('active');
-    } else {
-      a.classList.remove('active');
+  const updateViewDOM = () => {
+    document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
+    const target = document.getElementById(`view-${viewId}`);
+    if (target) {
+      target.classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  });
 
-  // Close mobile menu if open
-  closeMobileMenu();
+    // Update active nav links
+    document.querySelectorAll('.navbar-nav a, .mobile-menu a').forEach(a => {
+      if (a.getAttribute('data-view') === viewId) {
+        a.classList.add('active');
+      } else {
+        a.classList.remove('active');
+      }
+    });
+
+    // Close mobile menu if open
+    closeMobileMenu();
+  };
+
+  const focusViewHeading = () => {
+    const target = document.getElementById(`view-${viewId}`);
+    const heading = target?.querySelector('h1, h2');
+    if (heading) {
+      if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+      heading.focus({ preventScroll: true });
+    }
+  };
+
+  if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const transition = document.startViewTransition(() => updateViewDOM());
+    transition.finished.finally(focusViewHeading);
+  } else {
+    updateViewDOM();
+    focusViewHeading();
+  }
 
   // Load view-specific data
   if (viewId === 'home') loadHome();
@@ -218,11 +239,16 @@ async function loginUser(email, password) {
       method: 'POST',
       body: JSON.stringify({ email, password })
     });
+    const pending = state.pendingModal;
+    state.pendingModal = null;
     state.user = user;
     updateNav();
     closeModal('modal-login');
     showToast(`Welcome back, ${user.name}!`, 'success');
     navigateTo('dashboard');
+    if (pending) {
+      openModal(pending);
+    }
   } catch (err) {
     showToast(err.message || 'Login failed', 'error');
   }
@@ -446,7 +472,7 @@ function handleSignupSubmit(form) {
 async function logoutUser() {
   try {
     await api('/api/auth/logout', { method: 'POST' });
-  } catch {}
+  } catch { }
   state.user = null;
   updateNav();
   showToast('Logged out successfully', 'info');
@@ -455,8 +481,22 @@ async function logoutUser() {
 
 // ── Modals Management ──────────────────────────────────────
 function openModal(modalId) {
+  if (modalId === 'modal-create-donation') {
+    if (!state.user) {
+      state.pendingModal = 'modal-create-donation';
+      showToast('Please log in as a Contributor to post a donation.', 'warning');
+      const loginModal = document.getElementById('modal-login');
+      if (loginModal) loginModal.classList.add('open');
+      return;
+    }
+    if (state.user.role !== 'CONTRIBUTOR') {
+      showToast('Access restricted: Only Contributor accounts can post donations.', 'error');
+      return;
+    }
+  }
   if (modalId === 'modal-create-disaster') {
     if (!state.user) {
+      state.pendingModal = 'modal-create-disaster';
       showToast('Please log in as a registered NGO to post emergency disaster relief needs.', 'warning');
       const loginModal = document.getElementById('modal-login');
       if (loginModal) loginModal.classList.add('open');
@@ -472,6 +512,9 @@ function openModal(modalId) {
 }
 
 function closeModal(modalId) {
+  if (modalId === 'modal-login') {
+    state.pendingModal = null;
+  }
   const modal = document.getElementById(modalId);
   if (modal) modal.classList.remove('open');
 }
@@ -489,7 +532,7 @@ async function loadDisasterBanner() {
     if (banner) {
       banner.classList.remove('hidden');
       const d = active[0];
-      const itemsHtml = d.needs ? d.needs.slice(0, 3).map(n => 
+      const itemsHtml = d.needs ? d.needs.slice(0, 3).map(n =>
         `<span class="disaster-banner-item" onclick="openDisasterDetail(${d.id})">${n.itemName} (${n.quantityPledged}/${n.quantityNeeded})</span>`
       ).join('') : '';
 
@@ -522,7 +565,7 @@ async function loadDisasterBanner() {
 function goToEmergencyDonate(campaignId, disasterId, title) {
   // 1. Direct user to emergency disaster relief page
   navigateTo('disaster');
-  
+
   // 2. Open the Razorpay donation modal for this emergency fund
   setTimeout(() => {
     openDonateModal(campaignId, title ? `${title} - Emergency Relief Fund` : 'Emergency Relief Fund');
@@ -707,13 +750,13 @@ function renderDonationsGrid(container, list) {
     const isNgo = state.user && state.user.role === 'NGO';
     const isConsumer = state.user && state.user.role === 'CONSUMER';
     const canAccept = isNgo && item.status === 'POSTED';
-    const photoHtml = item.photoPath 
+    const photoHtml = item.photoPath
       ? `<img src="${item.photoPath}" alt="${item.category}" class="card-image" onerror="this.outerHTML='<div class=\\\'card-img-placeholder\\\'\>No Photo</div>'"/>`
       : `<div class="card-img-placeholder"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>`;
 
     let distributedInfoHtml = '';
     if (item.status === 'DISTRIBUTED') {
-      const remainingHours = item.distributedAt 
+      const remainingHours = item.distributedAt
         ? Math.max(0, Math.ceil((new Date(item.distributedAt).getTime() + twoDaysMs - now) / (1000 * 60 * 60)))
         : 48;
       distributedInfoHtml = `
@@ -923,7 +966,7 @@ async function openDonateModal(campaignId, campaignTitle) {
   currentCampaignId = campaignId;
   const titleEl = document.getElementById('donate-modal-campaign-title');
   if (titleEl) titleEl.innerText = campaignTitle || 'Emergency Relief Fund';
-  
+
   const custom = document.getElementById('custom-donation-amount');
   if (custom) custom.value = '';
   selectPresetAmount(1000);
@@ -1095,7 +1138,7 @@ async function verifyRazorpayPayment(verificationData) {
     });
 
     closeModal('modal-donate-money');
-    
+
     const pointsNotice = res.pointsAwarded > 0 ? ` (+${res.pointsAwarded} Impact Points earned!)` : '';
     showToast(`Razorpay Payment of ₹${verificationData.amount.toLocaleString()} Successful! ID: ${res.paymentId}${pointsNotice}`, 'success');
 
@@ -1154,18 +1197,85 @@ async function submitPledge() {
   }
 }
 
-// ── Home View ───────────────────────────────────────
+// ── Home View & Interactive Pulse ─────────────────────────
+const HERO_STAGES = [
+  {
+    pct: '25%',
+    title: 'Contributor Lists Supplies',
+    desc: 'Aadhaar-verified donors post food, clothes, books, or medical kits with pickup city and photo.'
+  },
+  {
+    pct: '50%',
+    title: 'Verified NGO Accepts & Matches',
+    desc: 'Smart Matching pairs nearby donations with Care Center needs by category, city, and urgency.'
+  },
+  {
+    pct: '75%',
+    title: 'Pickup & Transit Confirmed',
+    desc: 'Assigned NGO volunteers collect supplies from the contributor and mark items in transit.'
+  },
+  {
+    pct: '100%',
+    title: 'Handover & Photo Proof Uploaded',
+    desc: 'Final delivery is logged with beneficiary handover photos and notes for 100% transparency.'
+  }
+];
+
+function selectHeroStage(idx, btn) {
+  const stage = HERO_STAGES[idx];
+  if (!stage) return;
+
+  document.querySelectorAll('.pulse-stage-pill').forEach((el, i) => {
+    const active = i === idx;
+    el.classList.toggle('active', active);
+    el.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+
+  const bar = document.getElementById('pulse-stage-progress');
+  const titleEl = document.getElementById('pulse-stage-title');
+  const descEl = document.getElementById('pulse-stage-desc');
+  if (bar) bar.style.width = stage.pct;
+  if (titleEl) titleEl.textContent = stage.title;
+  if (descEl) descEl.textContent = stage.desc;
+  if (btn) btn.blur();
+}
+
+function animateCounter(el, target) {
+  if (!el) return;
+  const end = Math.max(0, Number(target) || 0);
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || end === 0) {
+    el.textContent = String(end);
+    return;
+  }
+  const duration = 450;
+  const startTime = performance.now();
+  const step = (now) => {
+    const progress = Math.min(1, (now - startTime) / duration);
+    el.textContent = String(Math.round(end * progress));
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+async function loadHomePulseMetrics() {
+  try {
+    const [reqs, donations, careCenters] = await Promise.all([
+      api('/api/requirements').catch(() => []),
+      api('/api/donations').catch(() => []),
+      api('/api/carecenters').catch(() => [])
+    ]);
+    const openNeedsCount = (reqs || []).filter(r => !r.fulfilled).length;
+    animateCounter(document.getElementById('pulse-open-needs'), openNeedsCount);
+    animateCounter(document.getElementById('pulse-donations-count'), (donations || []).length);
+    animateCounter(document.getElementById('pulse-carecenters-count'), (careCenters || []).length);
+  } catch (err) {
+    console.error('Pulse metrics error:', err);
+  }
+}
+
 async function loadHome() {
   await loadDisasterBanner();
-  try {
-    const recentReqs = await api('/api/requirements');
-    const reqContainer = document.getElementById('home-urgent-reqs');
-    if (reqContainer) {
-      renderRequirementsGrid(reqContainer, recentReqs || []);
-    }
-  } catch (err) {
-    console.error('Home load error:', err);
-  }
+  await loadHomePulseMetrics();
 }
 
 // ── Dashboards ─────────────────────────────────────────────
@@ -1422,7 +1532,7 @@ function filterContributorTracking() {
 
   const filtered = all.filter(item => {
     const matchStatus = !statusFilter || item.status === statusFilter;
-    const matchKeyword = !keyword || 
+    const matchKeyword = !keyword ||
       (item.category && item.category.toLowerCase().includes(keyword)) ||
       (item.city && item.city.toLowerCase().includes(keyword)) ||
       (item.description && item.description.toLowerCase().includes(keyword)) ||
@@ -1472,7 +1582,7 @@ function renderContributorTracking(list) {
 
     let autoDeleteHtml = '';
     if (item.status === 'DISTRIBUTED') {
-      const remainingHours = item.distributedAt 
+      const remainingHours = item.distributedAt
         ? Math.max(0, Math.ceil((new Date(item.distributedAt).getTime() + 2 * 24 * 60 * 60 * 1000 - Date.now()) / (1000 * 60 * 60)))
         : 48;
       autoDeleteHtml = `
@@ -1515,9 +1625,9 @@ function renderContributorTracking(list) {
             <div class="tracking-track-fill" style="width: ${fillPercent}%;"></div>
           </div>
           ${stages.map((st, i) => {
-            const isDone = i < currentIdx;
-            const isCurrent = i === currentIdx;
-            return `
+      const isDone = i < currentIdx;
+      const isCurrent = i === currentIdx;
+      return `
               <div class="track-node ${isDone ? 'completed' : isCurrent ? 'current' : ''}">
                 <div class="track-node-circle">
                   ${isDone ? '✓' : i + 1}
@@ -1525,15 +1635,15 @@ function renderContributorTracking(list) {
                 <div class="track-node-title">${st.label}</div>
               </div>
             `;
-          }).join('')}
+    }).join('')}
         </div>
 
         <div class="tracking-card-footer mt-2">
           <span>
             ${item.status === 'POSTED' ? '📍 Waiting for a verified local NGO to accept and assign logistics' :
-              item.status === 'ACCEPTED' ? `🤝 Accepted by ${item.acceptedByNgoName || 'NGO Partner'} on ${item.acceptedAt ? new Date(item.acceptedAt).toLocaleDateString() : 'recent'}` :
-              item.status === 'COLLECTED' ? `🚚 Picked up from your address • En route to beneficiary care center` :
-              `🎉 Handed over to care center beneficiaries on ${item.distributedAt ? new Date(item.distributedAt).toLocaleDateString() : 'recent'}`}
+        item.status === 'ACCEPTED' ? `🤝 Accepted by ${item.acceptedByNgoName || 'NGO Partner'} on ${item.acceptedAt ? new Date(item.acceptedAt).toLocaleDateString() : 'recent'}` :
+          item.status === 'COLLECTED' ? `🚚 Picked up from your address • En route to beneficiary care center` :
+            `🎉 Handed over to care center beneficiaries on ${item.distributedAt ? new Date(item.distributedAt).toLocaleDateString() : 'recent'}`}
           </span>
           <span class="text-xs font-semibold text-primary">Live Tracking Active</span>
         </div>
@@ -1626,9 +1736,9 @@ async function loadContributorNeedMatches() {
     container.innerHTML = `
       <div class="grid-2">
         ${unfulfilled.map(req => {
-          const isSameCity = req.city && req.city.toLowerCase().trim() === userCity;
-          const matchScore = isSameCity ? (req.urgency === 'HIGH' ? 98 : 92) : (req.urgency === 'HIGH' ? 88 : 78);
-          return `
+      const isSameCity = req.city && req.city.toLowerCase().trim() === userCity;
+      const matchScore = isSameCity ? (req.urgency === 'HIGH' ? 98 : 92) : (req.urgency === 'HIGH' ? 88 : 78);
+      return `
             <div class="recommend-card">
               <div>
                 <div class="flex justify-between items-start mb-2 flex-wrap gap-1">
@@ -1650,7 +1760,7 @@ async function loadContributorNeedMatches() {
               </div>
             </div>
           `;
-        }).join('')}
+    }).join('')}
       </div>
     `;
   } catch (err) {
@@ -1690,9 +1800,9 @@ async function loadNearbyCareCenters(searchCity) {
             </div>
           </div>
           <p class="text-sm text-muted mb-3">
-            ${c.openRequirementsCount > 0 
-              ? `<strong class="text-primary">${c.openRequirementsCount} active need(s):</strong> ${c.neededItems.join(', ')}` 
-              : 'Registered verified Care Center & Orphanage accepting direct contributions.'}
+            ${c.openRequirementsCount > 0
+          ? `<strong class="text-primary">${c.openRequirementsCount} active need(s):</strong> ${c.neededItems.join(', ')}`
+          : 'Registered verified Care Center & Orphanage accepting direct contributions.'}
           </p>
           <div class="card-footer flex justify-between items-center">
             <span class="text-xs text-muted">${c.openRequirementsCount} open needs</span>
@@ -1821,10 +1931,10 @@ async function loadNgoAvailableDonations() {
     container.innerHTML = `
       <div class="grid-2 gap-3">
         ${available.map(item => {
-          const photoHtml = item.photoPath 
-            ? `<img src="${item.photoPath}" alt="${item.category}" class="card-image" onerror="this.outerHTML='<div class=\\\'card-img-placeholder\\\'\>No Photo</div>'"/>`
-            : `<div class="card-img-placeholder"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>`;
-          return `
+      const photoHtml = item.photoPath
+        ? `<img src="${item.photoPath}" alt="${item.category}" class="card-image" onerror="this.outerHTML='<div class=\\\'card-img-placeholder\\\'\>No Photo</div>'"/>`
+        : `<div class="card-img-placeholder"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>`;
+      return `
             <div class="card mb-3" style="border-top: 4px solid var(--primary);">
               ${photoHtml}
               <div class="flex justify-between items-start mb-2">
@@ -1846,7 +1956,7 @@ async function loadNgoAvailableDonations() {
               </div>
             </div>
           `;
-        }).join('')}
+    }).join('')}
       </div>
     `;
   } catch (err) {
@@ -2025,10 +2135,10 @@ async function loadConsumerDashboard() {
   const headerContainer = document.getElementById('carecenter-profile-header');
   if (!container) return;
   container.innerHTML = `<div class="page-loading"><div class="spinner"></div></div>`;
-  
+
   try {
     const list = await api('/api/requirements/my') || [];
-    
+
     // Render Care Center Profile Header
     if (headerContainer && state.user) {
       const activeNeeds = list.filter(r => !r.fulfilled).length;
@@ -2082,8 +2192,8 @@ async function loadConsumerDashboard() {
     container.innerHTML = `
       <div class="grid-2">
         ${list.map(req => {
-          const isHigh = req.urgency === 'HIGH';
-          return `
+      const isHigh = req.urgency === 'HIGH';
+      return `
             <div class="card" style="border-left: 4px solid ${req.fulfilled ? 'var(--neutral)' : isHigh ? 'var(--danger)' : 'var(--accent)'};">
               <div class="flex justify-between items-start mb-2">
                 <div>
@@ -2116,7 +2226,7 @@ async function loadConsumerDashboard() {
               </div>
             </div>
           `;
-        }).join('')}
+    }).join('')}
       </div>
     `;
   } catch (err) {
@@ -2299,7 +2409,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Modal backdrop click
   document.querySelectorAll('.modal-overlay').forEach(overlay => {
     overlay.addEventListener('click', e => {
-      if (e.target === overlay) overlay.classList.remove('open');
+      if (e.target === overlay) closeModal(overlay.id);
     });
   });
 
@@ -2348,4 +2458,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('form-create-requirement')?.addEventListener('submit', handleCreateRequirement);
   document.getElementById('form-create-campaign')?.addEventListener('submit', handleCreateCampaign);
   document.getElementById('form-create-disaster')?.addEventListener('submit', handleCreateDisaster);
+
+  // Pointer spotlight tracking on cards
+  document.addEventListener('pointermove', (e) => {
+    const card = e.target.closest?.('.card');
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  });
 });
