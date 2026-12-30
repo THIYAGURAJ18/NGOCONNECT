@@ -63,6 +63,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/campaigns/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/disaster/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/carecenters/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/recommendations/**").permitAll()
                         // Payment & Razorpay endpoints
                         .requestMatchers("/api/payment/**").permitAll()
                         // Admin only

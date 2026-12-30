@@ -39,6 +39,8 @@ public class DonationPost {
     @Column(nullable = false)
     private String address;
 
+    private String contactNumber;
+
     @Column(length = 1000)
     private String description;
 

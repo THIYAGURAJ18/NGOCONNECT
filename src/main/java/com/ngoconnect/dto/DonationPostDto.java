@@ -26,6 +26,9 @@ public class DonationPostDto {
         @NotBlank(message = "Address is required")
         private String address;
 
+        @NotBlank(message = "Contact number is required")
+        private String contactNumber;
+
         private String description;
     }
 
@@ -40,6 +43,7 @@ public class DonationPostDto {
         private String condition;
         private String city;
         private String address;
+        private String contactNumber;
         private String description;
         private String photoPath;
         private String status;
@@ -62,6 +66,11 @@ public class DonationPostDto {
             r.setCondition(p.getCondition() != null ? p.getCondition().name() : null);
             r.setCity(p.getCity());
             r.setAddress(p.getAddress());
+            r.setContactNumber(
+                p.getContactNumber() != null && !p.getContactNumber().isBlank()
+                    ? p.getContactNumber()
+                    : (p.getContributor() != null ? p.getContributor().getPhone() : null)
+            );
             r.setDescription(p.getDescription());
             r.setPhotoPath(p.getPhotoPath());
             r.setStatus(p.getStatus() != null ? p.getStatus().name() : null);

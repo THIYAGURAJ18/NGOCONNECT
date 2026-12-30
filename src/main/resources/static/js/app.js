@@ -86,7 +86,7 @@ let logoQuoteTimeout = null;
 let logoQuoteCloseTimeout = null;
 
 function onLogoClick() {
-  clickHome();
+  navigateTo('home');
   showLogoQuoteSplash();
 }
 
@@ -143,16 +143,6 @@ async function clickHome() {
 }
 
 function navigateTo(viewId) {
-  // Clicking home logs out of profile to only show common public details
-  if (viewId === 'home' && state.user) {
-    try {
-      api('/api/auth/logout', { method: 'POST' });
-    } catch { }
-    state.user = null;
-    updateNav();
-    showToast('Logged out of profile. Showing Care Center community needs.', 'info');
-  }
-
   // Browse Donations is exclusively for Care Centers and NGOs
   if (viewId === 'donations') {
     const isNgoOrCareCenter = state.user && (state.user.role === 'NGO' || state.user.role === 'CONSUMER');
@@ -208,6 +198,7 @@ function navigateTo(viewId) {
   else if (viewId === 'donations') loadDonations();
   else if (viewId === 'requirements') loadRequirements();
   else if (viewId === 'carecenters') loadPublicCareCenters();
+  else if (viewId === 'urgent') loadRecommendations();
   else if (viewId === 'campaigns') loadCampaigns();
   else if (viewId === 'disaster') loadDisasterRelief();
   else if (viewId === 'dashboard') loadDashboard();
@@ -252,7 +243,7 @@ function updateNav() {
         <span class="avatar">${initial}</span>
         <span>${user.name}</span>
         <span class="badge badge-primary text-xs">${user.role}</span>
-        ${user.aadhaarVerified ? `<span class="badge badge-success text-xs" style="background:#059669; color:#fff;" title="Aadhaar Verified Contributor">Aadhaar Verified</span>` : ''}
+        ${user.aadhaarVerified ? `<span class="badge badge-success text-xs" style="background:#059669; color:#fff; padding: 2px 6px;" title="Aadhaar Verified Contributor">✓</span>` : ''}
       `;
     }
     if (dashboardNav) dashboardNav.classList.remove('hidden');
@@ -853,6 +844,35 @@ function renderDonationsGrid(container, list) {
   }).join('');
 }
 
+function openPickupMapModal(address, city, contactNumber, contributorName) {
+  const fullAddress = [address, city].filter(Boolean).join(', ');
+  const encodedQuery = encodeURIComponent(fullAddress || city || 'India');
+
+  const nameEl = document.getElementById('map-contributor-name');
+  const addrEl = document.getElementById('map-pickup-address');
+  const contactEl = document.getElementById('map-contact-link');
+  const iframe = document.getElementById('pickup-map-iframe');
+  const openExt = document.getElementById('map-open-external');
+  const openDir = document.getElementById('map-open-directions');
+
+  if (nameEl) nameEl.textContent = contributorName || 'Contributor';
+  if (addrEl) addrEl.textContent = fullAddress || 'Not provided';
+  if (contactEl) {
+    if (contactNumber) {
+      contactEl.textContent = contactNumber;
+      contactEl.href = `tel:${contactNumber.replace(/\s+/g, '')}`;
+    } else {
+      contactEl.textContent = 'Not provided';
+      contactEl.href = 'javascript:void(0)';
+    }
+  }
+  if (iframe) iframe.src = `https://maps.google.com/maps?q=${encodedQuery}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+  if (openExt) openExt.href = `https://www.google.com/maps/search/?api=1&query=${encodedQuery}`;
+  if (openDir) openDir.href = `https://www.google.com/maps/dir/?api=1&destination=${encodedQuery}`;
+
+  openModal('modal-pickup-map');
+}
+
 async function acceptDonationPost(id) {
   try {
     await api(`/api/donations/${id}/accept`, { method: 'PUT' });
@@ -864,7 +884,123 @@ async function acceptDonationPost(id) {
   }
 }
 
-// ── Browse Requirements ───────────────────────────────────
+// ── Browse Requirements & Smart Need Recommendations ──────
+async function loadRecommendations() {
+  const panel = document.getElementById('need-recommendations-panel');
+  const summaryEl = document.getElementById('rec-summary-strip');
+  const gridEl = document.getElementById('rec-cards-grid');
+  const topItemsEl = document.getElementById('rec-top-items-bar');
+  if (!panel || !gridEl) return;
+
+  const city = document.getElementById('filter-urgent-city')?.value?.trim() || (state.user && state.user.city ? state.user.city : '');
+  const params = new URLSearchParams({ limit: '6' });
+  if (city) params.append('city', city);
+
+  try {
+    const data = await api(`/api/recommendations?${params.toString()}`);
+    renderRecommendations(data, summaryEl, gridEl, topItemsEl);
+  } catch (err) {
+    gridEl.innerHTML = `<div class="alert alert-error" style="grid-column: 1 / -1;">Failed to analyze recommendations: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function renderRecommendations(data, summaryEl, gridEl, topItemsEl) {
+  const summary = data?.summary || {};
+  const recs = data?.recommendations || [];
+  const topItems = data?.topItems || [];
+
+  if (summaryEl) {
+    summaryEl.innerHTML = `
+      <div style="background: #ffffff; border: 1px solid #d1fae5; border-radius: 10px; padding: 0.7rem 0.9rem;">
+        <div class="text-xs text-muted" style="font-weight: 600;">Open Needs Analyzed</div>
+        <div style="font-size: 1.35rem; font-weight: 800; color: #154734;">${summary.totalOpenNeeds ?? 0}</div>
+      </div>
+      <div style="background: #ffffff; border: 1px solid #fecaca; border-radius: 10px; padding: 0.7rem 0.9rem;">
+        <div class="text-xs text-muted" style="font-weight: 600;">Immediate Priority</div>
+        <div style="font-size: 1.35rem; font-weight: 800; color: #b91c1c;">${summary.immediateCount ?? 0}</div>
+      </div>
+      <div style="background: #ffffff; border: 1px solid #fde68a; border-radius: 10px; padding: 0.7rem 0.9rem;">
+        <div class="text-xs text-muted" style="font-weight: 600;">Items With Shortage</div>
+        <div style="font-size: 1.35rem; font-weight: 800; color: #b45309;">${summary.shortageItemsCount ?? 0}</div>
+      </div>
+      <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.7rem 0.9rem;">
+        <div class="text-xs text-muted" style="font-weight: 600;">Most Demanded Item</div>
+        <div style="font-size: 1.05rem; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(summary.topCategory || '—')}</div>
+      </div>
+    `;
+  }
+
+  if (recs.length === 0) {
+    gridEl.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align: center; padding: 1.25rem; background: #ffffff; border-radius: 10px; border: 1px dashed #cbd5e1;">
+        <strong style="color: #0f172a;">No urgent unfulfilled care center needs right now.</strong>
+        <p class="text-xs text-muted" style="margin: 0.25rem 0 0;">Once care centers post requirements, the recommendation engine automatically ranks the most immediate needs here.</p>
+      </div>
+    `;
+    if (topItemsEl) topItemsEl.classList.add('hidden');
+    return;
+  }
+
+  gridEl.innerHTML = recs.map((rec, idx) => {
+    const req = rec.requirement || {};
+    const qtyText = `${req.quantityNeeded ?? ''} ${req.unit || ''}`.trim() || 'Supplies';
+    const centerName = req.postedByName || 'Care Center';
+    const isImmediate = rec.priorityLevel === 'IMMEDIATE';
+    const isHigh = rec.priorityLevel === 'HIGH';
+    const accentColor = isImmediate ? '#dc2626' : isHigh ? '#d97706' : '#154734';
+    const badgeBg = isImmediate ? '#fee2e2' : isHigh ? '#fef3c7' : '#dcfce7';
+    const badgeText = isImmediate ? '#991b1b' : isHigh ? '#92400e' : '#166534';
+    const reasonChips = (rec.reasons || []).slice(0, 3).map(r =>
+      `<span style="display:inline-block; font-size:0.7rem; background:#f1f5f9; color:#334155; padding:2px 7px; border-radius:9999px; margin:2px 3px 0 0;">${escapeHtml(r)}</span>`
+    ).join('');
+
+    return `
+      <div style="background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid ${accentColor}; border-radius: 10px; padding: 0.9rem; display: flex; flex-direction: column; justify-content: space-between;">
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <span style="font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 9999px; background: ${badgeBg}; color: ${badgeText};">
+              #${idx + 1} · ${escapeHtml(rec.priorityLevel)}
+            </span>
+            <span style="font-size: 0.75rem; font-weight: 800; color: ${accentColor};">Score ${rec.priorityScore}/100</span>
+          </div>
+          <h4 style="margin: 0.35rem 0 0.2rem; font-size: 1rem; font-weight: 800; color: #0f172a;">${escapeHtml(req.item || 'Supply Need')}</h4>
+          <div class="text-xs text-muted mb-1">🏢 ${escapeHtml(centerName)} • 📍 ${escapeHtml(req.city || 'India')}</div>
+          <div class="text-xs" style="color: #334155; margin-bottom: 0.4rem;">
+            Need: <strong>${escapeHtml(qtyText)}</strong>
+            · Available: <strong>${rec.supplyAvailable}</strong>
+            ${rec.supplyGap > 0 ? `· <span style="color:#b91c1c; font-weight:700;">Gap: ${rec.supplyGap}</span>` : ''}
+          </div>
+          <div style="margin-bottom: 0.65rem;">${reasonChips}</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary btn-full"
+          onclick="openFulfillModal('${escapeJs(req.item || '')}', '${escapeJs(req.city || '')}')">
+          Fulfill Priority Need →
+        </button>
+      </div>
+    `;
+  }).join('');
+
+  if (topItemsEl) {
+    if (topItems.length > 0) {
+      topItemsEl.classList.remove('hidden');
+      topItemsEl.innerHTML = `
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.75rem 0.9rem;">
+          <div class="text-xs font-bold mb-2" style="color: #0f172a; text-transform: uppercase; letter-spacing: 0.04em;">Top Requested Items Across All Care Centers</div>
+          <div class="flex flex-wrap gap-2">
+            ${topItems.map(it => `
+              <span style="font-size: 0.76rem; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 10px; color: #1e293b;">
+                <strong>${escapeHtml(it.item)}</strong> — ${it.totalQuantityNeeded} needed (${it.careCenterCount} center${it.careCenterCount === 1 ? '' : 's'}${it.highUrgencyCount > 0 ? `, <span style="color:#b91c1c; font-weight:700;">${it.highUrgencyCount} urgent</span>` : ''}${it.supplyGap > 0 ? `, gap ${it.supplyGap}` : ''})
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    } else {
+      topItemsEl.classList.add('hidden');
+    }
+  }
+}
+
 async function loadRequirements() {
   const container = document.getElementById('requirements-grid');
   if (!container) return;
@@ -1510,7 +1646,7 @@ async function loadContributorDashboard() {
           </div>
 
           <!-- Hand2Heart Signature Kindness Spotlight Card (Matches Screenshot Hero) -->
-          <div class="p-4 mb-4" style="background: #154734; border-radius: 20px; color: #ffffff; position: relative; overflow: hidden; box-shadow: 0 8px 24px -4px rgba(21, 71, 52, 0.35);">
+          <div class="mb-4" style="background: linear-gradient(135deg, #154734 0%, #0f3a2a 100%); border-radius: 20px; padding: 2.25rem 2.5rem; color: #ffffff; position: relative; overflow: hidden; box-shadow: 0 8px 24px -4px rgba(21, 71, 52, 0.35);">
             <div style="position: absolute; right: -30px; bottom: -30px; width: 220px; height: 220px; background: radial-gradient(circle, rgba(16, 185, 129, 0.3) 0%, transparent 70%); border-radius: 50%; pointer-events: none;"></div>
             <div style="position: relative; z-index: 2; max-width: 700px;">
               <div class="text-xs uppercase font-bold mb-2" style="letter-spacing: 1.5px; color: #86efac;">
@@ -2087,12 +2223,17 @@ async function loadNgoAvailableDonations() {
                 <span class="badge badge-status-POSTED">AVAILABLE</span>
               </div>
               <div class="p-2 mb-2" style="background: var(--surface-2); border-radius: var(--radius-sm); font-size: 0.85rem;">
-                <div><strong>Contributor:</strong> ${item.contributorName}</div>
-                ${item.description ? `<div class="text-muted mt-1">"${item.description}"</div>` : ''}
+                <div><strong>Contributor:</strong> ${escapeHtml(item.contributorName || '')}</div>
+                <div class="mt-1"><strong>Pickup Address:</strong> ${escapeHtml(item.address || 'Not provided')}${item.city ? `, ${escapeHtml(item.city)}` : ''}</div>
+                <div class="mt-1"><strong>Contact:</strong> ${item.contactNumber ? `<a href="tel:${escapeHtml(item.contactNumber.replace(/\s+/g, ''))}" style="color: var(--primary); font-weight: 700;">📞 ${escapeHtml(item.contactNumber)}</a>` : '<span class="text-muted">Not provided</span>'}</div>
+                ${item.description ? `<div class="text-muted mt-1">"${escapeHtml(item.description)}"</div>` : ''}
                 <div class="text-xs text-light mt-1">Posted on: ${new Date(item.createdAt).toLocaleDateString()}</div>
               </div>
-              <div class="card-footer flex justify-between items-center">
-                <span class="text-xs text-muted">Awaiting NGO Pickup</span>
+              <div class="card-footer flex justify-between items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-outline"
+                  onclick="openPickupMapModal('${escapeJs(item.address || '')}', '${escapeJs(item.city || '')}', '${escapeJs(item.contactNumber || '')}', '${escapeJs(item.contributorName || '')}')">
+                  📍 View on Google Map
+                </button>
                 <button class="btn btn-sm btn-primary" onclick="acceptDonationPost(${item.id})">Accept for Distribution</button>
               </div>
             </div>
@@ -2136,9 +2277,16 @@ async function loadNgoAcceptedDonations() {
           </div>
           <span class="badge badge-status-${item.status}">${item.status}</span>
         </div>
-        ${item.description ? `<p class="text-sm text-muted mb-2">"${item.description}"</p>` : ''}
+        <div class="p-2 mb-2" style="background: var(--surface-2); border-radius: var(--radius-sm); font-size: 0.85rem;">
+          <div><strong>Pickup Address:</strong> ${escapeHtml(item.address || 'Not provided')}${item.city ? `, ${escapeHtml(item.city)}` : ''}</div>
+          <div class="mt-1"><strong>Contact:</strong> ${item.contactNumber ? `<a href="tel:${escapeHtml(item.contactNumber.replace(/\s+/g, ''))}" style="color: var(--primary); font-weight: 700;">📞 ${escapeHtml(item.contactNumber)}</a>` : '<span class="text-muted">Not provided</span>'}</div>
+        </div>
+        ${item.description ? `<p class="text-sm text-muted mb-2">"${escapeHtml(item.description)}"</p>` : ''}
         <div class="card-footer flex justify-between items-center flex-wrap gap-2">
-          <span class="text-xs text-muted">Current Stage: <strong>${item.status}</strong></span>
+          <button type="button" class="btn btn-sm btn-outline"
+            onclick="openPickupMapModal('${escapeJs(item.address || '')}', '${escapeJs(item.city || '')}', '${escapeJs(item.contactNumber || '')}', '${escapeJs(item.contributorName || '')}')">
+            📍 Google Map &amp; Directions
+          </button>
           <div class="flex gap-1">
             ${item.status === 'ACCEPTED' ? `
               <button class="btn btn-sm btn-info" onclick="updateDonationStatus(${item.id}, 'COLLECTED')">Mark Collected</button>

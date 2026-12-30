@@ -1,9 +1,9 @@
 package com.ngoconnect.controller;
 
+import com.ngoconnect.entity.Consumer;
 import com.ngoconnect.entity.RequirementPost;
-import com.ngoconnect.entity.User;
+import com.ngoconnect.repository.ConsumerRepository;
 import com.ngoconnect.repository.RequirementPostRepository;
-import com.ngoconnect.repository.UserRepository;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CareCenterController {
 
-    private final UserRepository userRepository;
+    private final ConsumerRepository consumerRepository;
     private final RequirementPostRepository requirementPostRepository;
 
     @Data
@@ -35,20 +35,22 @@ public class CareCenterController {
 
     @GetMapping
     public ResponseEntity<List<Response>> list(@RequestParam(required = false) String city) {
-        List<User> careCenters = userRepository.findByRole(User.Role.CONSUMER);
-        
-        List<Response> responses = careCenters.stream().map(u -> {
-            Response r = new Response();
-            r.setId(u.getId());
-            r.setName(u.getName());
-            r.setOrganizationName(u.getOrganizationName() != null ? u.getOrganizationName() : u.getName());
-            r.setCity(u.getCity());
-            r.setPhone(u.getPhone() != null ? u.getPhone() : "+91 98401 23456");
-            r.setEmail(u.getEmail());
-            r.setVerified(u.isVerified());
+        List<Consumer> careCenters = consumerRepository.findAll();
 
-            List<RequirementPost> reqs = requirementPostRepository.findByPostedByOrderByCreatedAtDesc(u)
-                    .stream().filter(rp -> !rp.isFulfilled()).collect(Collectors.toList());
+        List<Response> responses = careCenters.stream().map(c -> {
+            Response r = new Response();
+            r.setId(c.getUser() != null ? c.getUser().getId() : c.getId());
+            r.setName(c.getName());
+            r.setOrganizationName(c.getOrganizationName() != null ? c.getOrganizationName() : c.getName());
+            r.setCity(c.getCity());
+            r.setPhone(c.getPhone() != null ? c.getPhone() : "+91 98401 23456");
+            r.setEmail(c.getEmail());
+            r.setVerified(c.isVerified());
+
+            List<RequirementPost> reqs = c.getUser() != null
+                    ? requirementPostRepository.findByPostedByOrderByCreatedAtDesc(c.getUser())
+                            .stream().filter(rp -> !rp.isFulfilled()).collect(Collectors.toList())
+                    : List.of();
             r.setOpenRequirementsCount(reqs.size());
             r.setNeededItems(reqs.stream().map(RequirementPost::getItem).distinct().collect(Collectors.toList()));
             return r;

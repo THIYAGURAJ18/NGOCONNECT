@@ -56,6 +56,7 @@ public class DonationPostService {
         post.setCondition(req.getCondition() != null ? req.getCondition() : DonationPost.Condition.GOOD);
         post.setCity(req.getCity());
         post.setAddress(req.getAddress());
+        post.setContactNumber(req.getContactNumber() != null ? req.getContactNumber().trim() : null);
         post.setDescription(req.getDescription());
         post.setPhotoPath(photoPath);
         return DonationPostDto.Response.from(donationPostRepository.save(post));
