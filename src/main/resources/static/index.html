@@ -12,7 +12,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2" />
+  <link rel="stylesheet" href="/css/style.css?v=5" />
   <link rel="icon"
     href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23154734'><path d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/></svg>">
   <!-- Official Razorpay Checkout Library -->
@@ -67,11 +67,11 @@
       </a>
 
       <nav class="navbar-nav">
-        <a href="javascript:void(0)" data-view="home" class="active" onclick="clickHome()">Home</a>
-        <a href="javascript:void(0)" data-view="disaster" onclick="navigateTo('disaster')">Disaster Relief</a>
-        <a href="javascript:void(0)" data-view="requirements" onclick="navigateTo('requirements')">Find Needs</a>
-        <a href="javascript:void(0)" data-view="carecenters" onclick="navigateTo('carecenters')">Care Centers</a>
-        <a href="javascript:void(0)" data-view="urgent" onclick="navigateTo('urgent')">Urgent</a>
+        <a href="javascript:void(0)" data-view="home" class="nav-public-link active" onclick="clickHome()">Home</a>
+        <a href="javascript:void(0)" data-view="disaster" class="nav-public-link" onclick="navigateTo('disaster')">Disaster Relief</a>
+        <a href="javascript:void(0)" data-view="requirements" class="nav-public-link" onclick="navigateTo('requirements')">Find Needs</a>
+        <a href="javascript:void(0)" data-view="carecenters" class="nav-public-link" onclick="navigateTo('carecenters')">Care Centers</a>
+        <a href="javascript:void(0)" data-view="urgent" class="nav-public-link" onclick="navigateTo('urgent')">Urgent</a>
         <a href="javascript:void(0)" id="nav-donations-link" data-view="donations" class="hidden"
           onclick="navigateTo('donations')">Browse Donations</a>
         <a href="javascript:void(0)" id="nav-dashboard-link" data-view="dashboard" class="hidden"
@@ -111,11 +111,11 @@
 
   <!-- Mobile Dropdown Navigation -->
   <div id="mobile-menu" class="mobile-menu hidden">
-    <a href="javascript:void(0)" onclick="clickHome(); closeMobileMenu();" class="py-2">Home</a>
-    <a href="javascript:void(0)" onclick="navigateTo('disaster'); closeMobileMenu();" class="py-2">Disaster Relief</a>
-    <a href="javascript:void(0)" onclick="navigateTo('requirements'); closeMobileMenu();" class="py-2">Find Needs</a>
-    <a href="javascript:void(0)" onclick="navigateTo('carecenters'); closeMobileMenu();" class="py-2">Care Centers</a>
-    <a href="javascript:void(0)" onclick="navigateTo('urgent'); closeMobileMenu();" class="py-2">Urgent</a>
+    <a href="javascript:void(0)" onclick="clickHome(); closeMobileMenu();" class="nav-public-link py-2">Home</a>
+    <a href="javascript:void(0)" onclick="navigateTo('disaster'); closeMobileMenu();" class="nav-public-link py-2">Disaster Relief</a>
+    <a href="javascript:void(0)" onclick="navigateTo('requirements'); closeMobileMenu();" class="nav-public-link py-2">Find Needs</a>
+    <a href="javascript:void(0)" onclick="navigateTo('carecenters'); closeMobileMenu();" class="nav-public-link py-2">Care Centers</a>
+    <a href="javascript:void(0)" onclick="navigateTo('urgent'); closeMobileMenu();" class="nav-public-link py-2">Urgent</a>
     <a href="javascript:void(0)" id="mobile-nav-donations" onclick="navigateTo('donations'); closeMobileMenu();"
       class="py-2 hidden">Browse Donations</a>
     <a href="javascript:void(0)" id="mobile-nav-dashboard" onclick="navigateTo('dashboard'); closeMobileMenu();"
@@ -686,6 +686,22 @@
         <div id="consumer-my-requirements">
           <div class="page-loading">
             <div class="spinner"></div>
+          </div>
+        </div>
+
+        <!-- Care Center Basic Needs Product Catalog (Fixed Products, Editable Price) -->
+        <div class="mt-4 pt-4" style="border-top: 1px solid var(--border); margin-top: 2.5rem; padding-top: 2rem;">
+          <div class="flex justify-between items-center mb-3 flex-wrap gap-2">
+            <div>
+              <span class="badge badge-success mb-1" style="font-size: 0.7rem;">DONATE PRODUCTS</span>
+              <h3 style="margin: 0; font-size: 1.25rem;">Basic Needs Catalog</h3>
+              <p class="text-muted text-xs" style="margin: 0;">Update the price per unit (₹) for each fixed product and click <strong>Save</strong>. Changes reflect immediately on the Care Centers page.</p>
+            </div>
+          </div>
+          <div id="consumer-basic-needs-grid" class="basic-needs-grid basic-needs-grid-4">
+            <div class="page-loading" style="grid-column: 1 / -1;">
+              <div class="spinner"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1325,6 +1341,64 @@
     </div>
   </div>
 
+  <!-- Modal: Public Care Center Basic Needs Viewer -->
+  <div id="modal-carecenter-basic-needs" class="modal-overlay">
+    <div class="modal" style="max-width: 680px; width: 95vw; padding: 0; overflow: hidden;">
+      <div class="modal-header" style="padding: 1rem 1.35rem 0.75rem;">
+        <div>
+          <h3 class="modal-title" id="viewer-basic-needs-title">Basic Needs</h3>
+          <p class="text-xs text-muted" style="margin: 0;">Support this care center with essential products or a direct contribution.</p>
+        </div>
+        <button class="modal-close" onclick="closeModal('modal-carecenter-basic-needs')">×</button>
+      </div>
+
+      <!-- Donate Products | Donate Money Tab Bar -->
+      <div class="bn-tabs-wrap">
+        <button type="button" id="bn-tab-products" class="bn-tab active" onclick="switchBasicNeedsModalTab('products')">Donate Products</button>
+        <button type="button" id="bn-tab-money" class="bn-tab" onclick="switchBasicNeedsModalTab('money')">Donate Money</button>
+      </div>
+
+      <div class="modal-body" style="max-height: 62vh; overflow-y: auto; padding: 1rem 1.35rem;">
+        <!-- Tab 1: Fixed Donate Products Grid -->
+        <div id="bn-pane-products">
+          <div id="viewer-basic-needs-grid" class="basic-needs-grid basic-needs-grid-3">
+            <div class="page-loading" style="grid-column: 1 / -1;">
+              <div class="spinner"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Donate Money -->
+        <div id="bn-pane-money" class="hidden">
+          <div class="p-3" style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px;">
+            <p class="text-sm font-semibold mb-2" style="color: #154734;">Choose an amount to donate directly</p>
+            <div class="bn-money-chips">
+              <button type="button" class="bn-money-chip" onclick="selectBasicNeedsMoney(500, this)">₹500</button>
+              <button type="button" class="bn-money-chip active" onclick="selectBasicNeedsMoney(1000, this)">₹1,000</button>
+              <button type="button" class="bn-money-chip" onclick="selectBasicNeedsMoney(2000, this)">₹2,000</button>
+              <button type="button" class="bn-money-chip" onclick="selectBasicNeedsMoney(5000, this)">₹5,000</button>
+            </div>
+            <div class="form-group mt-3 mb-0">
+              <label class="form-label">Or Custom Amount (₹)</label>
+              <input type="number" id="bn-custom-money" class="form-control" min="1" value="1000"
+                placeholder="Enter amount in ₹" oninput="onBasicNeedsMoneyInput(this.value)" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="viewer-basic-needs-footer" class="basic-needs-footer-bar">
+        <div class="bn-footer-info">
+          <div class="text-xs text-muted" id="viewer-cart-summary">Select products above to contribute</div>
+          <div style="font-size: 1.05rem; font-weight: 800; color: #0f172a;">Total: ₹<span id="viewer-cart-total">0</span></div>
+        </div>
+        <button type="button" id="btn-donate-basic-needs" class="basic-need-donate-btn" onclick="donateSelectedBasicNeeds()" disabled>
+          DONATE NOW
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Footer -->
   <footer>
     <div class="container">
@@ -1338,7 +1412,7 @@
     </div>
   </footer>
 
-  <script src="/js/app.js"></script>
+  <script src="/js/app.js?v=5"></script>
 </body>
 
 </html>

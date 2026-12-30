@@ -2,6 +2,7 @@ package com.ngoconnect.controller;
 
 import com.ngoconnect.entity.Consumer;
 import com.ngoconnect.entity.RequirementPost;
+import com.ngoconnect.repository.BasicNeedRepository;
 import com.ngoconnect.repository.ConsumerRepository;
 import com.ngoconnect.repository.RequirementPostRepository;
 import lombok.Data;
@@ -19,6 +20,7 @@ public class CareCenterController {
 
     private final ConsumerRepository consumerRepository;
     private final RequirementPostRepository requirementPostRepository;
+    private final BasicNeedRepository basicNeedRepository;
 
     @Data
     public static class Response {
@@ -30,6 +32,7 @@ public class CareCenterController {
         private String email;
         private boolean verified;
         private int openRequirementsCount;
+        private long basicNeedsCount;
         private List<String> neededItems;
     }
 
@@ -39,7 +42,8 @@ public class CareCenterController {
 
         List<Response> responses = careCenters.stream().map(c -> {
             Response r = new Response();
-            r.setId(c.getUser() != null ? c.getUser().getId() : c.getId());
+            Long userId = c.getUser() != null ? c.getUser().getId() : c.getId();
+            r.setId(userId);
             r.setName(c.getName());
             r.setOrganizationName(c.getOrganizationName() != null ? c.getOrganizationName() : c.getName());
             r.setCity(c.getCity());
@@ -52,6 +56,7 @@ public class CareCenterController {
                             .stream().filter(rp -> !rp.isFulfilled()).collect(Collectors.toList())
                     : List.of();
             r.setOpenRequirementsCount(reqs.size());
+            r.setBasicNeedsCount(BasicNeedController.FIXED_PRODUCT_COUNT);
             r.setNeededItems(reqs.stream().map(RequirementPost::getItem).distinct().collect(Collectors.toList()));
             return r;
         }).collect(Collectors.toList());

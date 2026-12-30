@@ -233,10 +233,12 @@ function updateNav() {
   const userNav = document.getElementById('nav-user-actions');
   const userChip = document.getElementById('nav-user-chip');
   const dashboardNav = document.getElementById('nav-dashboard-link');
+  const publicLinks = document.querySelectorAll('.nav-public-link');
 
   if (user) {
     if (guestNav) guestNav.classList.add('hidden');
     if (userNav) userNav.classList.remove('hidden');
+    publicLinks.forEach(el => el.classList.add('hidden'));
     if (userChip) {
       const initial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
       userChip.innerHTML = `
@@ -251,6 +253,7 @@ function updateNav() {
     if (guestNav) guestNav.classList.remove('hidden');
     if (userNav) userNav.classList.add('hidden');
     if (dashboardNav) dashboardNav.classList.add('hidden');
+    publicLinks.forEach(el => el.classList.remove('hidden'));
   }
 
   // Browse Donations: Exclusively visible to NGOs and Care Centers (Consumer)
@@ -1475,9 +1478,15 @@ async function loadPublicCareCenters(city = '') {
         ? `<strong>${c.openRequirementsCount} active need(s):</strong> ${escapeHtml((c.neededItems || []).join(', '))}`
         : 'Currently supplied with no urgent open requests.'}
         </p>
-        <div class="card-footer flex justify-between items-center">
+        <div class="card-footer flex justify-between items-center flex-wrap gap-2">
           <span class="text-xs text-muted">📞 ${escapeHtml(c.phone || '')}</span>
-          <button class="btn btn-sm btn-primary" onclick="openFulfillModal('Supplies for ${escapeJs(c.organizationName || c.name)}', '${escapeJs(c.city || '')}')">Donate Items</button>
+          <div class="flex gap-1">
+            <button type="button" class="btn btn-sm btn-outline"
+              onclick="openCareCenterBasicNeedsModal(${c.id}, '${escapeJs(c.organizationName || c.name)}')">
+              🛒 Basic Needs${c.basicNeedsCount > 0 ? ` (${c.basicNeedsCount})` : ''}
+            </button>
+            <button class="btn btn-sm btn-primary" onclick="openFulfillModal('Supplies for ${escapeJs(c.organizationName || c.name)}', '${escapeJs(c.city || '')}')">Donate Items</button>
+          </div>
         </div>
       </div>
     `).join('');
@@ -2420,6 +2429,7 @@ function openCareCenterRequirementModal() {
 }
 
 async function loadConsumerDashboard() {
+  loadConsumerBasicNeeds();
   const container = document.getElementById('consumer-my-requirements');
   const headerContainer = document.getElementById('carecenter-profile-header');
   if (!container) return;
@@ -2547,6 +2557,253 @@ async function deleteRequirement(id) {
 }
 
 // ── Form Submissions ───────────────────────────────────────
+// ── Care Center Basic Needs Product Catalog (Fixed Products, Price Editable) ──
+const basicNeedsState = {
+  myItems: [],
+  viewerItems: [],
+  viewerCart: {},
+  viewerTab: 'products',
+  viewerMoneyAmount: 1000,
+  viewerCareCenterId: null,
+  viewerCareCenterName: ''
+};
+
+function formatINR(val) {
+  const num = Number(val || 0);
+  return num.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+}
+
+async function loadConsumerBasicNeeds() {
+  const grid = document.getElementById('consumer-basic-needs-grid');
+  if (!grid) return;
+  grid.innerHTML = `<div class="page-loading" style="grid-column: 1 / -1;"><div class="spinner"></div></div>`;
+  try {
+    const items = await api('/api/basic-needs/my') || [];
+    basicNeedsState.myItems = items;
+
+    grid.innerHTML = items.map(item => {
+      const pct = item.quantityNeeded > 0 ? Math.min(100, Math.round(((item.quantityReceived || 0) / item.quantityNeeded) * 100)) : 0;
+      const imgHtml = item.imagePath
+        ? `<img src="${escapeHtml(item.imagePath)}" alt="${escapeHtml(item.name)}" />`
+        : `<span style="font-size: 2rem; color: #94a3b8;">📦</span>`;
+      return `
+        <div class="basic-need-card">
+          ${item.tag ? `<span class="basic-need-tag">${escapeHtml(item.tag)}</span>` : ''}
+          <div class="basic-need-img-wrap" style="background: #ffffff;">${imgHtml}</div>
+          <div class="basic-need-title" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+          <div class="basic-need-qty-lbl">${item.quantityNeeded} Qty needed</div>
+          <div class="basic-need-progress"><div class="basic-need-progress-fill" style="width: ${pct}%;"></div></div>
+          <label class="text-xs text-muted" style="font-weight: 600; margin-top: 0.15rem;">Price per ${escapeHtml(item.unit || 'unit')}</label>
+          <div class="basic-need-price-edit">
+            <div class="basic-need-price-input-wrap">
+              <span>₹</span>
+              <input type="number" id="bn-price-input-${item.id}" min="1" step="1"
+                value="${Number(item.pricePerUnit || 0)}" aria-label="Price per unit for ${escapeHtml(item.name)}" />
+            </div>
+            <button type="button" class="basic-need-save-btn" id="bn-save-btn-${item.id}"
+              onclick="saveBasicNeedPrice(${item.id})">Save</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    grid.innerHTML = `<div class="alert alert-error" style="grid-column: 1 / -1;">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function saveBasicNeedPrice(id) {
+  const input = document.getElementById(`bn-price-input-${id}`);
+  const btn = document.getElementById(`bn-save-btn-${id}`);
+  if (!input) return;
+
+  const price = Number(input.value);
+  if (!price || price <= 0) {
+    showToast('Please enter a valid price greater than ₹0.', 'warning');
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '...';
+  }
+  try {
+    await api(`/api/basic-needs/${id}/price`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pricePerUnit: price })
+    });
+    showToast('Price per unit updated! Reflected on Care Centers page.', 'success');
+    if (btn) {
+      btn.textContent = 'Saved ✓';
+      setTimeout(() => {
+        btn.textContent = 'Save';
+        btn.disabled = false;
+      }, 1100);
+    }
+  } catch (err) {
+    showToast(err.message || 'Failed to update price', 'error');
+    if (btn) {
+      btn.textContent = 'Save';
+      btn.disabled = false;
+    }
+  }
+}
+
+function switchBasicNeedsModalTab(tab) {
+  basicNeedsState.viewerTab = tab;
+  document.getElementById('bn-tab-products')?.classList.toggle('active', tab === 'products');
+  document.getElementById('bn-tab-money')?.classList.toggle('active', tab === 'money');
+  document.getElementById('bn-pane-products')?.classList.toggle('hidden', tab !== 'products');
+  document.getElementById('bn-pane-money')?.classList.toggle('hidden', tab !== 'money');
+  updateBasicNeedsCartFooter();
+}
+
+function selectBasicNeedsMoney(amount, btn) {
+  basicNeedsState.viewerMoneyAmount = Number(amount);
+  const input = document.getElementById('bn-custom-money');
+  if (input) input.value = String(amount);
+  document.querySelectorAll('.bn-money-chip').forEach(el => el.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  updateBasicNeedsCartFooter();
+}
+
+function onBasicNeedsMoneyInput(val) {
+  basicNeedsState.viewerMoneyAmount = Math.max(0, Number(val || 0));
+  document.querySelectorAll('.bn-money-chip').forEach(el => el.classList.remove('active'));
+  updateBasicNeedsCartFooter();
+}
+
+async function openCareCenterBasicNeedsModal(careCenterId, careCenterName) {
+  basicNeedsState.viewerCareCenterId = careCenterId;
+  basicNeedsState.viewerCareCenterName = careCenterName || 'Care Center';
+  basicNeedsState.viewerCart = {};
+  basicNeedsState.viewerTab = 'products';
+  basicNeedsState.viewerMoneyAmount = 1000;
+
+  const titleEl = document.getElementById('viewer-basic-needs-title');
+  const grid = document.getElementById('viewer-basic-needs-grid');
+  if (titleEl) titleEl.textContent = `${basicNeedsState.viewerCareCenterName}`;
+  if (grid) grid.innerHTML = `<div class="page-loading" style="grid-column: 1 / -1;"><div class="spinner"></div></div>`;
+  switchBasicNeedsModalTab('products');
+  openModal('modal-carecenter-basic-needs');
+
+  try {
+    const items = await api(`/api/basic-needs/carecenter/${careCenterId}`) || [];
+    basicNeedsState.viewerItems = items;
+    renderBasicNeedsViewer();
+  } catch (err) {
+    if (grid) grid.innerHTML = `<div class="alert alert-error" style="grid-column: 1 / -1;">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function renderBasicNeedsViewer() {
+  const grid = document.getElementById('viewer-basic-needs-grid');
+  if (!grid) return;
+  const items = basicNeedsState.viewerItems;
+
+  grid.innerHTML = items.map(item => {
+    const qtyInCart = basicNeedsState.viewerCart[item.id] || 0;
+    const pct = item.quantityNeeded > 0 ? Math.min(100, Math.round(((item.quantityReceived || 0) / item.quantityNeeded) * 100)) : 0;
+    const imgHtml = item.imagePath
+      ? `<img src="${escapeHtml(item.imagePath)}" alt="${escapeHtml(item.name)}" />`
+      : `<span style="font-size: 2.2rem; color: #94a3b8;">📦</span>`;
+    const actionHtml = qtyInCart > 0
+      ? `<div class="basic-need-qty-ctrl">
+           <button type="button" onclick="updateBasicNeedCart(${item.id}, -1)">−</button>
+           <span>${qtyInCart}</span>
+           <button type="button" onclick="updateBasicNeedCart(${item.id}, 1)">+</button>
+         </div>`
+      : `<button type="button" class="basic-need-add-btn" onclick="updateBasicNeedCart(${item.id}, 1)">Add</button>`;
+
+    return `
+      <div class="basic-need-card">
+        ${item.tag ? `<span class="basic-need-tag">${escapeHtml(item.tag)}</span>` : ''}
+        <div class="basic-need-img-wrap" style="background: #ffffff;">${imgHtml}</div>
+        ${actionHtml}
+        <div class="basic-need-title" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+        <div class="basic-need-qty-lbl">${item.quantityNeeded} Qty needed</div>
+        <div class="basic-need-progress"><div class="basic-need-progress-fill" style="width: ${pct}%;"></div></div>
+        <div class="basic-need-price">₹${formatINR(item.pricePerUnit)}<span>/${escapeHtml(item.unit || 'unit')}</span></div>
+      </div>
+    `;
+  }).join('');
+
+  updateBasicNeedsCartFooter();
+}
+
+function updateBasicNeedCart(itemId, delta) {
+  const next = Math.max(0, (basicNeedsState.viewerCart[itemId] || 0) + delta);
+  if (next === 0) delete basicNeedsState.viewerCart[itemId];
+  else basicNeedsState.viewerCart[itemId] = next;
+  renderBasicNeedsViewer();
+}
+
+function updateBasicNeedsCartFooter() {
+  const totalEl = document.getElementById('viewer-cart-total');
+  const summaryEl = document.getElementById('viewer-cart-summary');
+  const btn = document.getElementById('btn-donate-basic-needs');
+
+  if (basicNeedsState.viewerTab === 'money') {
+    const amt = Math.max(0, Number(basicNeedsState.viewerMoneyAmount || 0));
+    if (totalEl) totalEl.textContent = formatINR(amt);
+    if (summaryEl) summaryEl.textContent = `Direct money donation to ${basicNeedsState.viewerCareCenterName}`;
+    if (btn) btn.disabled = amt <= 0;
+    return;
+  }
+
+  let totalQty = 0;
+  let totalAmount = 0;
+  for (const [idStr, qty] of Object.entries(basicNeedsState.viewerCart)) {
+    const item = basicNeedsState.viewerItems.find(x => String(x.id) === idStr);
+    if (item && qty > 0) {
+      totalQty += qty;
+      totalAmount += Number(item.pricePerUnit || 0) * qty;
+    }
+  }
+
+  if (totalEl) totalEl.textContent = formatINR(totalAmount);
+  if (summaryEl) {
+    summaryEl.textContent = totalQty > 0
+      ? `${totalQty} item${totalQty === 1 ? '' : 's'} selected for ${basicNeedsState.viewerCareCenterName}`
+      : 'Select products above to contribute';
+  }
+  if (btn) btn.disabled = totalAmount <= 0;
+}
+
+function donateSelectedBasicNeeds() {
+  let totalAmount = 0;
+  let noteText = '';
+
+  if (basicNeedsState.viewerTab === 'money') {
+    totalAmount = Math.max(0, Number(basicNeedsState.viewerMoneyAmount || 0));
+    noteText = `Direct money donation to ${basicNeedsState.viewerCareCenterName}`;
+  } else {
+    const parts = [];
+    for (const [idStr, qty] of Object.entries(basicNeedsState.viewerCart)) {
+      const item = basicNeedsState.viewerItems.find(x => String(x.id) === idStr);
+      if (item && qty > 0) {
+        totalAmount += Number(item.pricePerUnit || 0) * qty;
+        parts.push(`${qty}x ${item.name}`);
+      }
+    }
+    noteText = parts.join(', ');
+  }
+
+  if (totalAmount <= 0) return;
+
+  closeModal('modal-carecenter-basic-needs');
+  const titleEl = document.getElementById('donate-modal-campaign-title');
+  const customEl = document.getElementById('custom-donation-amount');
+  const selectedEl = document.getElementById('selected-donation-amount');
+  const noteEl = document.getElementById('donation-donor-note');
+  if (titleEl) titleEl.textContent = `Support ${basicNeedsState.viewerCareCenterName}`;
+  if (customEl) customEl.value = String(Math.round(totalAmount));
+  if (selectedEl) selectedEl.value = String(Math.round(totalAmount));
+  if (noteEl) noteEl.value = noteText;
+  document.querySelectorAll('.amount-chip').forEach(ch => ch.classList.remove('selected'));
+  openModal('modal-donate-money');
+}
+
 async function handleCreateDonation(e) {
   e.preventDefault();
   const form = e.target;
