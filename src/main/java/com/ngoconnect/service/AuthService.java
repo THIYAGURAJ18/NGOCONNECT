@@ -18,6 +18,9 @@ public class AuthService {
     private final UserRoleSyncService userRoleSyncService;
 
     public AuthDto.UserResponse signup(AuthDto.SignupRequest request) {
+        if (request.getRole() == User.Role.ADMIN) {
+            throw new IllegalArgumentException("ADMIN role cannot be created via public signup");
+        }
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new IllegalStateException("Email already registered: " + request.getEmail());
         }

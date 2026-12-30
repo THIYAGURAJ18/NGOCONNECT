@@ -202,6 +202,7 @@ function navigateTo(viewId) {
   else if (viewId === 'campaigns') loadCampaigns();
   else if (viewId === 'disaster') loadDisasterRelief();
   else if (viewId === 'dashboard') loadDashboard();
+  else if (viewId === 'profile') loadProfileView();
 }
 
 function handleNavSearch(query) {
@@ -233,6 +234,8 @@ function updateNav() {
   const userNav = document.getElementById('nav-user-actions');
   const userChip = document.getElementById('nav-user-chip');
   const dashboardNav = document.getElementById('nav-dashboard-link');
+  const profileNav = document.getElementById('nav-profile-link');
+  const mobileProfileNav = document.getElementById('mobile-nav-profile');
   const publicLinks = document.querySelectorAll('.nav-public-link');
 
   if (user) {
@@ -249,10 +252,14 @@ function updateNav() {
       `;
     }
     if (dashboardNav) dashboardNav.classList.remove('hidden');
+    if (profileNav) profileNav.classList.remove('hidden');
+    if (mobileProfileNav) mobileProfileNav.classList.remove('hidden');
   } else {
     if (guestNav) guestNav.classList.remove('hidden');
     if (userNav) userNav.classList.add('hidden');
     if (dashboardNav) dashboardNav.classList.add('hidden');
+    if (profileNav) profileNav.classList.add('hidden');
+    if (mobileProfileNav) mobileProfileNav.classList.add('hidden');
     publicLinks.forEach(el => el.classList.remove('hidden'));
   }
 
@@ -1146,10 +1153,17 @@ function renderCampaignsGrid(container, list) {
           </div>
         </div>
 
-        <div class="card-footer flex justify-between items-center">
+        <div class="card-footer flex justify-between items-center flex-wrap gap-2">
           <span class="text-xs text-light">${c.donationCount || 0} donors</span>
-          <button class="btn btn-sm btn-accent" onclick="openDonateModal(${c.id}, '${c.title.replace(/'/g, "\\'")}')">Donate Money</button>
+          ${c.donationsEnabled
+            ? `<button class="btn btn-sm btn-accent" onclick="openDonateModal(${c.id}, '${escapeJs(c.title || '')}')">Donate Money</button>`
+            : `<button class="btn btn-sm btn-outline" disabled title="${escapeHtml(c.donationsDisabledReason || 'Recipient payout account not activated')}">Donations Disabled</button>`
+          }
         </div>
+        ${!c.donationsEnabled && c.donationsDisabledReason
+          ? `<p class="text-xs mt-2" style="color: #b45309; background: #fef3c7; border: 1px solid #fde68a; border-radius: 6px; padding: 0.45rem 0.65rem;">${escapeHtml(c.donationsDisabledReason)}</p>`
+          : ''
+        }
       </div>
     `;
   }).join('');
@@ -1264,61 +1278,49 @@ async function initiateRazorpayPayment() {
       })
     });
 
-    // 2. If valid Razorpay key is configured & Razorpay Checkout script is loaded:
-    if (!order.isTestMode && typeof window.Razorpay === 'function') {
-      const options = {
-        key: order.keyId,
-        amount: order.amountInPaise,
-        currency: order.currency || 'INR',
-        name: order.companyName || 'Smart Donation & NGO Connect',
-        description: `Emergency Relief: ${order.campaignTitle}`,
-        image: 'https://cdn-icons-png.flaticon.com/512/2910/2910768.png',
-        order_id: order.orderId,
-        handler: async function (response) {
-          await verifyRazorpayPayment({
-            razorpayOrderId: response.razorpay_order_id || order.orderId,
-            razorpayPaymentId: response.razorpay_payment_id,
-            razorpaySignature: response.razorpay_signature,
-            campaignId: currentCampaignId,
-            amount: amount,
-            donorName: donorName,
-            note: note
-          });
-        },
-        prefill: {
-          name: donorName,
-          email: donorEmail,
-          contact: donorPhone
-        },
-        theme: {
-          color: '#154734'
-        },
-        modal: {
-          ondismiss: function () {
-            showToast('Razorpay payment cancelled.', 'info');
-            if (btn) btn.classList.remove('btn-loading');
-          }
-        }
-      };
-      const rzp = new window.Razorpay(options);
-      rzp.on('payment.failed', function (res) {
-        showToast('Payment Failed: ' + (res.error?.description || 'Transaction declined'), 'error');
-        if (btn) btn.classList.remove('btn-loading');
-      });
-      rzp.open();
-    } else {
-      // Test Mode Simulation with instant verification
-      const simPaymentId = 'pay_rzp_test_' + Math.random().toString(36).substring(2, 10).toUpperCase();
-      await verifyRazorpayPayment({
-        razorpayOrderId: order.orderId,
-        razorpayPaymentId: simPaymentId,
-        razorpaySignature: 'sig_verified_demo',
-        campaignId: currentCampaignId,
-        amount: amount,
-        donorName: donorName,
-        note: note
-      });
+    // 2. Open Razorpay Checkout (never fall back to mock payment success)
+    if (typeof window.Razorpay !== 'function') {
+      throw new Error('Razorpay Checkout script failed to load. Please refresh and try again.');
     }
+    const options = {
+      key: order.keyId,
+      amount: order.amountInPaise,
+      currency: order.currency || 'INR',
+      name: order.companyName || 'Smart Donation & NGO Connect',
+      description: `Campaign Donation: ${order.campaignTitle}`,
+      order_id: order.orderId,
+      handler: async function (response) {
+        await verifyRazorpayPayment({
+          razorpayOrderId: response.razorpay_order_id || order.orderId,
+          razorpayPaymentId: response.razorpay_payment_id,
+          razorpaySignature: response.razorpay_signature,
+          campaignId: currentCampaignId,
+          amount: amount,
+          donorName: donorName,
+          note: note
+        });
+      },
+      prefill: {
+        name: donorName,
+        email: donorEmail,
+        contact: donorPhone
+      },
+      theme: {
+        color: '#154734'
+      },
+      modal: {
+        ondismiss: function () {
+          showToast('Razorpay payment cancelled.', 'info');
+          if (btn) btn.classList.remove('btn-loading');
+        }
+      }
+    };
+    const rzp = new window.Razorpay(options);
+    rzp.on('payment.failed', function (res) {
+      showToast('Payment Failed: ' + (res.error?.description || 'Transaction declined'), 'error');
+      if (btn) btn.classList.remove('btn-loading');
+    });
+    rzp.open();
   } catch (err) {
     showToast(err.message || 'Payment initiation failed', 'error');
     if (btn) btn.classList.remove('btn-loading');
@@ -2450,11 +2452,11 @@ async function loadConsumerDashboard() {
             </div>
             <div>
               <div class="flex items-center gap-2 flex-wrap">
-                <h2 style="color: #ffffff; margin: 0; font-size: 1.35rem;">${state.user.organizationName || state.user.name}</h2>
+                <h2 style="color: #0f172a; margin: 0; font-size: 1.35rem; font-weight: 800;">${escapeHtml(state.user.organizationName || state.user.name)}</h2>
                 <span class="badge badge-success text-xs">✓ Verified Care Center</span>
               </div>
-              <p style="color: #a3e6cd; font-size: 0.85rem; margin: 0.2rem 0 0 0;">
-                ${state.user.city || 'India'} • ${state.user.email} • Official Care Center & Orphanage Portal
+              <p style="color: #475569; font-size: 0.85rem; margin: 0.2rem 0 0 0;">
+                ${escapeHtml(state.user.city || 'India')} • ${escapeHtml(state.user.email)} • Official Care Center &amp; Orphanage Portal
               </p>
             </div>
           </div>
@@ -2464,11 +2466,11 @@ async function loadConsumerDashboard() {
               <span class="stat-lbl">Total Posts</span>
             </div>
             <div class="contrib-stat-pill">
-              <span class="stat-num" style="color: #fca5a5;">${activeNeeds}</span>
+              <span class="stat-num" style="color: #dc2626;">${activeNeeds}</span>
               <span class="stat-lbl">Open Needs</span>
             </div>
             <div class="contrib-stat-pill">
-              <span class="stat-num" style="color: #34d399;">${fulfilledNeeds}</span>
+              <span class="stat-num" style="color: #059669;">${fulfilledNeeds}</span>
               <span class="stat-lbl">Fulfilled</span>
             </div>
           </div>
@@ -2557,6 +2559,221 @@ async function deleteRequirement(id) {
 }
 
 // ── Form Submissions ───────────────────────────────────────
+// ── My Profile (Location + Encrypted Bank/KYC & Razorpay Route) ──
+async function loadProfileView() {
+  if (!state.user) {
+    showToast('Please log in to view your profile.', 'warning');
+    openModal('modal-login');
+    return;
+  }
+  try {
+    const p = await api('/api/profile/me');
+    renderProfileForm(p);
+  } catch (err) {
+    showToast(err.message || 'Failed to load profile', 'error');
+  }
+}
+
+function renderProfileForm(p) {
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val != null ? val : '';
+  };
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val || '—';
+  };
+
+  setVal('prof-address', p.address);
+  setVal('prof-city', p.city);
+  setVal('prof-state', p.state);
+  setVal('prof-pincode', p.pincode);
+  setVal('prof-lat', p.latitude);
+  setVal('prof-lng', p.longitude);
+
+  const bankSection = document.getElementById('profile-bank-section');
+  if (!bankSection) return;
+  if (!p.bankDetailsSupported) {
+    bankSection.classList.add('hidden');
+    return;
+  }
+  bankSection.classList.remove('hidden');
+
+  const statusBadge = document.getElementById('prof-rzp-status-badge');
+  const statusMsg = document.getElementById('prof-rzp-status-msg');
+  const refreshBtn = document.getElementById('btn-refresh-rzp');
+  const status = (p.razorpayAccountStatus || 'NOT_CONFIGURED').toUpperCase();
+
+  if (statusBadge) {
+    statusBadge.textContent = status;
+    statusBadge.className = 'badge ' + (status === 'ACTIVATED' ? 'badge-success' : (status === 'FAILED' ? 'badge-danger' : 'badge-warning'));
+  }
+  if (statusMsg) {
+    if (p.razorpayStatusMessage) {
+      statusMsg.textContent = p.razorpayStatusMessage;
+      statusMsg.classList.remove('hidden');
+    } else {
+      statusMsg.classList.add('hidden');
+    }
+  }
+  if (refreshBtn) {
+    refreshBtn.classList.toggle('hidden', !p.razorpayAccountId);
+  }
+
+  const summary = document.getElementById('prof-bank-summary');
+  if (summary) {
+    if (p.bankDetailsConfigured) {
+      summary.classList.remove('hidden');
+      setText('sum-acct-holder', p.accountHolderName);
+      setText('sum-acct-masked', p.accountNumberMasked);
+      setText('sum-ifsc', p.ifscCode);
+      setText('sum-pan-masked', p.panMasked);
+      setText('sum-gst-masked', p.gstMasked || 'Not provided');
+      setText('sum-rzp-id', p.razorpayAccountId || 'Pending setup');
+    } else {
+      summary.classList.add('hidden');
+    }
+  }
+
+  setVal('prof-acct-holder', p.accountHolderName);
+  setVal('prof-ifsc', p.ifscCode);
+  setVal('prof-biz-type', p.businessType || 'ngo');
+  setVal('prof-legal-name', p.legalBusinessName || p.organizationName || p.name);
+  setVal('prof-stk-name', p.stakeholderName);
+  setVal('prof-stk-email', p.stakeholderEmail || p.email);
+  // Never prefill raw sensitive numbers
+  setVal('prof-acct-num', '');
+  setVal('prof-acct-num-confirm', '');
+  setVal('prof-pan', '');
+  setVal('prof-gst', '');
+  setVal('prof-stk-pan', '');
+  setVal('prof-current-password', '');
+  toggleStakeholderFields();
+}
+
+function toggleStakeholderFields() {
+  const bizType = document.getElementById('prof-biz-type')?.value || 'ngo';
+  const wrap = document.getElementById('prof-stakeholder-fields');
+  if (wrap) {
+    wrap.classList.toggle('hidden', bizType === 'individual');
+  }
+}
+
+function useMyLocation() {
+  if (!navigator.geolocation) {
+    showToast('Geolocation is not supported by your browser.', 'warning');
+    return;
+  }
+  const btn = document.getElementById('btn-use-location');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Locating...';
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const latEl = document.getElementById('prof-lat');
+      const lngEl = document.getElementById('prof-lng');
+      if (latEl) latEl.value = pos.coords.latitude.toFixed(6);
+      if (lngEl) lngEl.value = pos.coords.longitude.toFixed(6);
+      showToast('Location coordinates captured!', 'success');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Use my location';
+      }
+    },
+    (err) => {
+      showToast('Unable to get location: ' + (err.message || 'permission denied'), 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Use my location';
+      }
+    }
+  );
+}
+
+async function handleSaveLocation(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btn-save-location');
+  const latRaw = document.getElementById('prof-lat')?.value;
+  const lngRaw = document.getElementById('prof-lng')?.value;
+  const payload = {
+    address: document.getElementById('prof-address')?.value?.trim() || null,
+    city: document.getElementById('prof-city')?.value?.trim() || null,
+    state: document.getElementById('prof-state')?.value?.trim() || null,
+    pincode: document.getElementById('prof-pincode')?.value?.trim() || null,
+    latitude: latRaw ? Number(latRaw) : null,
+    longitude: lngRaw ? Number(lngRaw) : null
+  };
+  if (btn) btn.disabled = true;
+  try {
+    const updated = await api('/api/profile/me/location', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    if (state.user && updated.city) state.user.city = updated.city;
+    renderProfileForm(updated);
+    showToast('Location details saved!', 'success');
+  } catch (err) {
+    showToast(err.message || 'Failed to save location', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function handleSaveBankDetails(e) {
+  e.preventDefault();
+  const acct = (document.getElementById('prof-acct-num')?.value || '').trim();
+  const confirmAcct = (document.getElementById('prof-acct-num-confirm')?.value || '').trim();
+  if (acct !== confirmAcct) {
+    showToast('Account number and confirm account number must match.', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btn-save-bank');
+  const payload = {
+    currentPassword: document.getElementById('prof-current-password')?.value || '',
+    accountHolderName: document.getElementById('prof-acct-holder')?.value?.trim() || '',
+    accountNumber: acct,
+    confirmAccountNumber: confirmAcct,
+    ifscCode: (document.getElementById('prof-ifsc')?.value || '').trim().toUpperCase(),
+    businessType: document.getElementById('prof-biz-type')?.value || 'ngo',
+    legalBusinessName: document.getElementById('prof-legal-name')?.value?.trim() || '',
+    panNumber: (document.getElementById('prof-pan')?.value || '').trim().toUpperCase(),
+    gstNumber: (document.getElementById('prof-gst')?.value || '').trim().toUpperCase() || null,
+    stakeholderName: document.getElementById('prof-stk-name')?.value?.trim() || null,
+    stakeholderEmail: document.getElementById('prof-stk-email')?.value?.trim() || null,
+    stakeholderPan: (document.getElementById('prof-stk-pan')?.value || '').trim().toUpperCase() || null
+  };
+
+  if (btn) btn.disabled = true;
+  try {
+    const updated = await api('/api/profile/me/bank', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    renderProfileForm(updated);
+    showToast('Bank details encrypted and saved. Route status: ' + (updated.razorpayAccountStatus || 'UPDATED'), 'success');
+  } catch (err) {
+    showToast(err.message || 'Failed to save bank details', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function refreshRazorpayRouteStatus() {
+  const btn = document.getElementById('btn-refresh-rzp');
+  if (btn) btn.disabled = true;
+  try {
+    const updated = await api('/api/profile/me/razorpay/refresh', { method: 'POST' });
+    renderProfileForm(updated);
+    showToast('Razorpay Route status: ' + (updated.razorpayAccountStatus || 'UNKNOWN'), 'info');
+  } catch (err) {
+    showToast(err.message || 'Failed to refresh Razorpay status', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 // ── Care Center Basic Needs Product Catalog (Fixed Products, Price Editable) ──
 const basicNeedsState = {
   myItems: [],

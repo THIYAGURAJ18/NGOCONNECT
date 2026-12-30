@@ -1915,6 +1915,19 @@ tbody tr:hover {
   transform: translateY(-2px);
 }
 
+.contrib-stat-pill .stat-num {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.15;
+}
+
+.contrib-stat-pill .stat-lbl {
+  display: block;
+  margin-top: 0.2rem;
+}
+
 .contrib-stat-val {
   font-size: 1.6rem;
   font-weight: 800;

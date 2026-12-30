@@ -2,19 +2,17 @@ package com.ngoconnect.service;
 
 import com.ngoconnect.dto.CampaignDto;
 import com.ngoconnect.entity.Campaign;
-import com.ngoconnect.entity.Donation;
 import com.ngoconnect.entity.User;
+import com.ngoconnect.entity.UserProfile;
 import com.ngoconnect.exception.ResourceNotFoundException;
 import com.ngoconnect.repository.CampaignRepository;
-import com.ngoconnect.repository.DonationRepository;
+import com.ngoconnect.repository.UserProfileRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -22,11 +20,10 @@ import java.util.stream.Collectors;
 public class CampaignService {
 
     private final CampaignRepository campaignRepository;
-    private final DonationRepository donationRepository;
+    private final UserProfileRepository userProfileRepository;
 
     @Transactional
     public CampaignDto.Response create(CampaignDto.CreateRequest req, User creator) {
-        // Only verified NGOs and Consumers can create campaigns
         if (creator.getRole() == User.Role.NGO && !creator.isVerified()) {
             throw new IllegalStateException("NGO must be verified by admin before creating campaigns");
         }
@@ -40,62 +37,58 @@ public class CampaignService {
         if (req.getDeadline() != null && !req.getDeadline().isBlank()) {
             campaign.setDeadline(LocalDateTime.parse(req.getDeadline() + "T00:00:00"));
         }
-        return CampaignDto.Response.from(campaignRepository.save(campaign));
+        return toResponseWithRouteStatus(campaignRepository.save(campaign));
     }
 
     public List<CampaignDto.Response> getAll() {
         return campaignRepository.findByActiveOrderByCreatedAtDesc(true)
-            .stream().map(CampaignDto.Response::from).collect(Collectors.toList());
+            .stream().map(this::toResponseWithRouteStatus).collect(Collectors.toList());
     }
 
     public CampaignDto.Response getById(Long id) {
-        return CampaignDto.Response.from(findEntityById(id));
+        return toResponseWithRouteStatus(findEntityById(id));
     }
 
     public List<CampaignDto.Response> getMyCampaigns(User user) {
         return campaignRepository.findByCreatedByOrderByCreatedAtDesc(user)
-            .stream().map(CampaignDto.Response::from).collect(Collectors.toList());
+            .stream().map(this::toResponseWithRouteStatus).collect(Collectors.toList());
     }
 
     /**
-     * MOCK PAYMENT: No real payment gateway.
-     * In production, integrate Razorpay here:
-     * 1. Create Razorpay order server-side
-     * 2. Return order_id to frontend
-     * 3. Frontend opens Razorpay checkout
-     * 4. On success, frontend sends razorpay_payment_id + signature here for verification
-     * 5. Verify signature with HMAC-SHA256, then credit the campaign
+     * Direct mock donations are disabled. All campaign donations must go through
+     * Razorpay Route (/api/payment/create-order and /api/payment/verify).
      */
     @Transactional
     public CampaignDto.Response donate(Long campaignId, CampaignDto.DonateRequest req, User contributor) {
-        Campaign campaign = findEntityById(campaignId);
-        if (!campaign.isActive()) {
-            throw new IllegalStateException("Campaign is no longer active");
-        }
-
-        // MOCK: Generate a fake payment reference (replace with Razorpay payment ID)
-        String mockRef = "MOCK-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-
-        Donation donation = new Donation();
-        donation.setCampaign(campaign);
-        donation.setContributor(contributor);
-        donation.setAmount(req.getAmount());
-        donation.setNote(req.getNote());
-        donation.setMockPaymentRef(mockRef);
-        donation.setPaymentStatus(Donation.PaymentStatus.SUCCESS);
-        donationRepository.save(donation);
-
-        // Update campaign raised amount
-        campaign.setRaisedAmount(campaign.getRaisedAmount().add(req.getAmount()));
-        // Auto-close if target reached
-        if (campaign.getRaisedAmount().compareTo(campaign.getTargetAmount()) >= 0) {
-            campaign.setActive(false);
-        }
-        return CampaignDto.Response.from(campaignRepository.save(campaign));
+        throw new IllegalStateException(
+            "Direct mock donations are disabled. Please donate using Razorpay Route checkout."
+        );
     }
 
     public Campaign findEntityById(Long id) {
         return campaignRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Campaign not found: " + id));
+    }
+
+    private CampaignDto.Response toResponseWithRouteStatus(Campaign c) {
+        User recipient = c.getCreatedBy();
+        if (recipient == null) {
+            return CampaignDto.Response.from(c, false, "Campaign has no recipient account.");
+        }
+        UserProfile profile = userProfileRepository.findByUserId(recipient.getId()).orElse(null);
+        String disabledReason = getRouteDisabledReason(profile);
+        return CampaignDto.Response.from(c, disabledReason == null, disabledReason);
+    }
+
+    public static String getRouteDisabledReason(UserProfile profile) {
+        if (profile == null || profile.getRazorpayAccountId() == null || profile.getRazorpayAccountId().isBlank()) {
+            return "Donations are disabled because the organization has not completed Razorpay Route bank & KYC setup.";
+        }
+        String status = profile.getRazorpayAccountStatus();
+        if (!"ACTIVATED".equalsIgnoreCase(status)) {
+            return "Donations are disabled until the organization's Razorpay Route account is activated (current status: "
+                    + (status != null ? status : "NOT_CONFIGURED") + ").";
+        }
+        return null;
     }
 }

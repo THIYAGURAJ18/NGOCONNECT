@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Admin Console | Smart Donation &amp; NGO Connect</title>
+  <style>
+    :root {
+      --primary: #154734;
+      --primary-hover: #0f3a2a;
+      --primary-soft: #f0fdf4;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --bg: #f4f7f5;
+      --surface: #ffffff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Sign-In Screen */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      border-radius: 14px;
+      padding: 2rem;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
+    }
+
+    .login-card h1 {
+      font-size: 1.4rem;
+      font-weight: 800;
+      margin-bottom: 0.25rem;
+      color: var(--primary);
+    }
+
+    .login-card p.subtitle {
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-bottom: 1.5rem;
+    }
+
+    .form-group {
+      margin-bottom: 1rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 0.35rem;
+    }
+
+    input[type="email"],
+    input[type="password"] {
+      width: 100%;
+      padding: 0.65rem 0.85rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    input[type="email"]:focus,
+    input[type="password"]:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(21, 71, 52, 0.12);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.65rem 1.15rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s, opacity 0.15s;
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-outline {
+      background: #ffffff;
+      color: var(--primary);
+      border-color: #cbd5e1;
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+    }
+
+    .btn-full {
+      width: 100%;
+    }
+
+    .alert-error {
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+      border-radius: 8px;
+      padding: 0.65rem 0.85rem;
+      font-size: 0.85rem;
+      font-weight: 500;
+      margin-bottom: 1rem;
+    }
+
+    /* Dashboard */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.9rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .topbar-brand {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar-brand strong {
+      font-size: 1.08rem;
+      color: var(--primary);
+    }
+
+    .topbar-brand span {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .admin-email {
+      font-size: 0.84rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 1.5rem;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+    }
+
+    .stat-label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+
+    .stat-value {
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .panel-header h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 0.75rem 1.25rem;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    th {
+      background: #f8fafc;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    .role-badge {
+      display: inline-block;
+      padding: 0.18rem 0.6rem;
+      border-radius: 9999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid #bbf7d0;
+    }
+
+    .role-badge.role-admin {
+      background: #fee2e2;
+      color: #991b1b;
+      border-color: #fecaca;
+    }
+
+    .role-badge.role-ngo {
+      background: #eff6ff;
+      color: #1e40af;
+      border-color: #bfdbfe;
+    }
+
+    .role-badge.role-consumer {
+      background: #fef3c7;
+      color: #92400e;
+      border-color: #fde68a;
+    }
+
+    .empty-row {
+      text-align: center;
+      color: var(--muted);
+      padding: 1.5rem;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Sign-In View -->
+  <section id="login-view" class="login-wrap hidden">
+    <div class="login-card">
+      <h1>Admin Console</h1>
+      <p class="subtitle">Sign in with an administrator account to continue.</p>
+      <div id="login-error" class="alert-error hidden" role="alert"></div>
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-email">Email</label>
+          <input type="email" id="login-email" autocomplete="username" required placeholder="admin@example.com" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" autocomplete="current-password" required placeholder="Password" />
+        </div>
+        <button type="submit" id="login-btn" class="btn btn-primary btn-full">Sign In</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Admin Dashboard View -->
+  <section id="dashboard-view" class="hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <strong>Smart Donation &amp; NGO Connect</strong>
+        <span>Administrator Overview</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="admin-email" class="admin-email"></span>
+        <button type="button" id="refresh-btn" class="btn btn-outline">Refresh</button>
+        <button type="button" id="logout-btn" class="btn btn-primary">Logout</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="dashboard-error" class="alert-error hidden" role="alert"></div>
+      <div id="stats-grid" class="stats-grid"></div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Registered Users</h2>
+          <span id="user-count" class="admin-email"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>City</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <script>
+    (function () {
+      const loginView = document.getElementById('login-view');
+      const dashboardView = document.getElementById('dashboard-view');
+      const loginForm = document.getElementById('login-form');
+      const loginBtn = document.getElementById('login-btn');
+      const loginError = document.getElementById('login-error');
+      const dashboardError = document.getElementById('dashboard-error');
+      const adminEmailEl = document.getElementById('admin-email');
+      const statsGrid = document.getElementById('stats-grid');
+      const usersTbody = document.getElementById('users-tbody');
+      const userCountEl = document.getElementById('user-count');
+      const refreshBtn = document.getElementById('refresh-btn');
+      const logoutBtn = document.getElementById('logout-btn');
+
+      function showError(el, message) {
+        if (!el) return;
+        if (!message) {
+          el.textContent = '';
+          el.classList.add('hidden');
+        } else {
+          el.textContent = message;
+          el.classList.remove('hidden');
+        }
+      }
+
+      function showLogin(errorMessage) {
+        dashboardView.classList.add('hidden');
+        loginView.classList.remove('hidden');
+        showError(loginError, errorMessage || '');
+        showError(dashboardError, '');
+      }
+
+      function showDashboard(user) {
+        loginView.classList.add('hidden');
+        dashboardView.classList.remove('hidden');
+        adminEmailEl.textContent = user && user.email ? user.email : '';
+        showError(loginError, '');
+      }
+
+      async function forceLogout() {
+        try {
+          await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+        } catch (err) {
+          // Ignore network errors while clearing session
+        }
+      }
+
+      function renderStats(stats) {
+        while (statsGrid.firstChild) {
+          statsGrid.removeChild(statsGrid.firstChild);
+        }
+
+        const raised = stats && stats.totalMoneyRaised != null
+          ? '\u20B9' + Number(stats.totalMoneyRaised).toLocaleString('en-IN')
+          : '\u20B90';
+
+        const cards = [
+          ['Contributors', stats.totalContributors ?? 0],
+          ['NGOs', stats.totalNgos ?? 0],
+          ['Care Centers', stats.totalConsumers ?? 0],
+          ['Donation Posts', stats.totalDonationPosts ?? 0],
+          ['Posted', stats.postedDonations ?? 0],
+          ['Accepted', stats.acceptedDonations ?? 0],
+          ['Collected', stats.collectedDonations ?? 0],
+          ['Distributed', stats.distributedDonations ?? 0],
+          ['Campaigns', stats.totalCampaigns ?? 0],
+          ['Active Campaigns', stats.activeCampaigns ?? 0],
+          ['Money Donations', stats.totalMoneyDonations ?? 0],
+          ['Total Raised', raised]
+        ];
+
+        cards.forEach(function (entry) {
+          const card = document.createElement('div');
+          card.className = 'stat-card';
+
+          const lbl = document.createElement('div');
+          lbl.className = 'stat-label';
+          lbl.textContent = entry[0];
+
+          const val = document.createElement('div');
+          val.className = 'stat-value';
+          val.textContent = String(entry[1]);
+
+          card.appendChild(lbl);
+          card.appendChild(val);
+          statsGrid.appendChild(card);
+        });
+      }
+
+      function renderUsers(users) {
+        while (usersTbody.firstChild) {
+          usersTbody.removeChild(usersTbody.firstChild);
+        }
+
+        const list = Array.isArray(users) ? users : [];
+        userCountEl.textContent = list.length + (list.length === 1 ? ' user' : ' users');
+
+        if (list.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 4;
+          td.className = 'empty-row';
+          td.textContent = 'No registered users found.';
+          tr.appendChild(td);
+          usersTbody.appendChild(tr);
+          return;
+        }
+
+        list.forEach(function (u) {
+          const tr = document.createElement('tr');
+
+          const nameTd = document.createElement('td');
+          nameTd.textContent = u.name || '—';
+
+          const emailTd = document.createElement('td');
+          emailTd.textContent = u.email || '—';
+
+          const roleTd = document.createElement('td');
+          const badge = document.createElement('span');
+          const role = (u.role || '').toString().toUpperCase();
+          badge.className = 'role-badge';
+          if (role === 'ADMIN') badge.classList.add('role-admin');
+          else if (role === 'NGO') badge.classList.add('role-ngo');
+          else if (role === 'CONSUMER') badge.classList.add('role-consumer');
+          badge.textContent = role || '—';
+          roleTd.appendChild(badge);
+
+          const cityTd = document.createElement('td');
+          cityTd.textContent = u.city || '—';
+
+          tr.appendChild(nameTd);
+          tr.appendChild(emailTd);
+          tr.appendChild(roleTd);
+          tr.appendChild(cityTd);
+          usersTbody.appendChild(tr);
+        });
+      }
+
+      async function loadAdminData() {
+        showError(dashboardError, '');
+        try {
+          const [statsRes, usersRes] = await Promise.all([
+            fetch('/api/admin/stats', { credentials: 'same-origin' }),
+            fetch('/api/admin/users', { credentials: 'same-origin' })
+          ]);
+
+          if (statsRes.status === 401 || usersRes.status === 401 || statsRes.status === 403 || usersRes.status === 403) {
+            await forceLogout();
+            showLogin('Admin session expired or access denied.');
+            return;
+          }
+
+          if (!statsRes.ok || !usersRes.ok) {
+            showError(dashboardError, 'Failed to load admin data.');
+            return;
+          }
+
+          const stats = await statsRes.json();
+          const users = await usersRes.json();
+          renderStats(stats);
+          renderUsers(users);
+        } catch (err) {
+          showError(dashboardError, 'Unable to reach server. Please try again.');
+        }
+      }
+
+      async function checkSession() {
+        try {
+          const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+          if (!res.ok) {
+            showLogin('');
+            return;
+          }
+          const user = await res.json();
+          if (user && user.role === 'ADMIN') {
+            showDashboard(user);
+            await loadAdminData();
+          } else {
+            showLogin('');
+          }
+        } catch (err) {
+          showLogin('');
+        }
+      }
+
+      loginForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        showError(loginError, '');
+
+        const email = document.getElementById('login-email').value.trim();
+        const password = document.getElementById('login-password').value;
+
+        loginBtn.disabled = true;
+        loginBtn.textContent = 'Signing in...';
+
+        try {
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ email: email, password: password })
+          });
+
+          if (!res.ok) {
+            showError(loginError, 'Invalid email or password.');
+            return;
+          }
+
+          const user = await res.json();
+          if (!user || user.role !== 'ADMIN') {
+            await forceLogout();
+            showError(loginError, 'Access denied. Administrator role is required.');
+            return;
+          }
+
+          loginForm.reset();
+          showDashboard(user);
+          await loadAdminData();
+        } catch (err) {
+          showError(loginError, 'Unable to sign in. Please try again.');
+        } finally {
+          loginBtn.disabled = false;
+          loginBtn.textContent = 'Sign In';
+        }
+      });
+
+      refreshBtn.addEventListener('click', loadAdminData);
+
+      logoutBtn.addEventListener('click', async function () {
+        await forceLogout();
+        showLogin('');
+      });
+
+      checkSession();
+    })();
+  </script>
+</body>
+
+</html>

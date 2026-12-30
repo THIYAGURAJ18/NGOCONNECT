@@ -31,8 +31,6 @@ public class CampaignDto {
         private BigDecimal amount;
 
         private String note;
-        // MOCK PAYMENT: In production, replace with Razorpay payment verification
-        // TODO: Add razorpay_order_id, razorpay_payment_id, razorpay_signature here
     }
 
     @Data
@@ -40,6 +38,7 @@ public class CampaignDto {
         private Long id;
         private Long createdById;
         private String createdByName;
+        private String organizationName;
         private String title;
         private String description;
         private BigDecimal targetAmount;
@@ -49,14 +48,25 @@ public class CampaignDto {
         private String city;
         private boolean active;
         private boolean isDisasterRelief;
+        private boolean donationsEnabled;
+        private String donationsDisabledReason;
         private String deadline;
         private String createdAt;
 
         public static Response from(Campaign c) {
+            return from(c, false, "Recipient payout account is not activated yet.");
+        }
+
+        public static Response from(Campaign c, boolean donationsEnabled, String disabledReason) {
             Response r = new Response();
             r.setId(c.getId());
             r.setCreatedById(c.getCreatedBy().getId());
             r.setCreatedByName(c.getCreatedBy().getName());
+            r.setOrganizationName(
+                c.getCreatedBy().getOrganizationName() != null && !c.getCreatedBy().getOrganizationName().isBlank()
+                    ? c.getCreatedBy().getOrganizationName()
+                    : c.getCreatedBy().getName()
+            );
             r.setTitle(c.getTitle());
             r.setDescription(c.getDescription());
             r.setTargetAmount(c.getTargetAmount());
@@ -69,6 +79,8 @@ public class CampaignDto {
             r.setCity(c.getCity());
             r.setActive(c.isActive());
             r.setDisasterRelief(c.isDisasterRelief());
+            r.setDonationsEnabled(donationsEnabled);
+            r.setDonationsDisabledReason(donationsEnabled ? null : disabledReason);
             r.setDeadline(c.getDeadline() != null ? c.getDeadline().toString() : null);
             r.setCreatedAt(c.getCreatedAt() != null ? c.getCreatedAt().toString() : null);
             return r;
